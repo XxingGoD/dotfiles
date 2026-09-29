@@ -1,9 +1,10 @@
 source /usr/share/pwndbg/gdbinit.py
-source /home/starlight/CtfTools/vheap/vheap.py
+#source /home/starlight/CtfTools/vheap/vheap.py
 source /usr/share/pwngdb/pwngdb.py
 source /usr/share/pwngdb/angelheap/gdbinit.py
-source /home/starlight/splitmind/gdbinit.py
-source /home/starlight/CtfTools/ret-sync/ext_gdb/sync.py
+# source /home/starlight/splitmind/gdbinit.py
+# source /home/starlight/CtfTools/ret-sync/ext_gdb/sync.py
+# source /home/starlight/CtfTools/shadow-5/gdb_driver.py
 
 define hook-run
 python
@@ -16,6 +17,8 @@ set debuginfod enabled off
 set pagination off
 set confirm off
 
+set detach-on-fork on
+set follow-fork-mode parent 
 
 define add-kmod
     set $modname = $arg0
@@ -113,10 +116,10 @@ class SwitchModeCommand(gdb.Command):
 SwitchModeCommand()
 
 # 使用默认模式初始化
-cmd = SwitchModeCommand()
-cmd.setup_layout(default_mode)
+# cmd = SwitchModeCommand()
+# cmd.setup_layout(default_mode)
 
-print("GDB layout initialized with default mode. Use 'switch-mode [s|d|m]' to change.")
+# print("GDB layout initialized with default mode. Use 'switch-mode [s|d|m]' to change.")
 
 end
 

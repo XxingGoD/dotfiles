@@ -2,7 +2,7 @@
 
 # 默认参数
 DEFAULT_OUTPUT_DIR="core"
-DEFAULT_SOURCE_FILE="exp.c"
+DEFAULT_SOURCE_FILE="exp_pwn.c"
 
 # 根据输入参数数量决定使用默认值还是输入值
 if [ $# -eq 0 ]; then
