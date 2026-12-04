@@ -234,7 +234,7 @@ def debug(gdbscript="", stop=False):
             pause()
 
 leak = lambda name, address: log.info(
-    "\033[1;36m{{}}\033[0m ===> \033[1;33m{{}}\033[0m".format(name, hex(address))
+    (chr(27) + "[1;36m{{}}" + chr(27) + "[0m ===> " + chr(27) + "[1;33m{{}}" + chr(27) + "[0m").format(name, hex(address))
 )
 uu64 = lambda recvlen: u64(r(recvlen).ljust(8, b"\\x00"))
 s   = io.send
