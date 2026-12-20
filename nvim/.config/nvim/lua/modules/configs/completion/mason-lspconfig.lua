@@ -119,6 +119,10 @@ M.setup = function()
 		managed.gopls = true
 		mason_lsp_handler("gopls")
 	end
+	-- jdtls may be provisioned outside Mason when the registry snapshot is unavailable.
+	if managed.jdtls and vim.fn.isdirectory(vim.fs.joinpath(vim.fn.stdpath("data"), "tools", "jdtls-1.65.0")) == 1 then
+		mason_lsp_handler("jdtls")
+	end
 
 	if M._install_handler then
 		mason_registry:off("package:install:success", M._install_handler)

@@ -71,7 +71,7 @@ return function()
 		return not installed[lang]
 	end, require("core.settings").treesitter_deps)
 	if #missing > 0 then
-		local task = ts.install(missing, { force = true })
+		local task = ts.install(missing)
 		if vim.g.starlight_install then
 			assert(task:wait(300000), "Tree-sitter installation failed")
 		end
