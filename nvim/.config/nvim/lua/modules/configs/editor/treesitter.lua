@@ -16,15 +16,6 @@ local function has_parser(lang)
 	return ok and loaded == true
 end
 
-local function disable_auto_indent(bufnr)
-	vim.bo[bufnr].autoindent = false
-	vim.bo[bufnr].smartindent = false
-	vim.bo[bufnr].copyindent = false
-	vim.bo[bufnr].preserveindent = false
-	vim.bo[bufnr].cindent = false
-	vim.bo[bufnr].indentexpr = ""
-end
-
 local function start_treesitter(bufnr)
 	if require("core.bigfile").is_big(bufnr) then
 		pcall(vim.treesitter.stop, bufnr)
@@ -62,27 +53,24 @@ return function()
 
 	local group = vim.api.nvim_create_augroup("nvimdots_treesitter", { clear = true })
 
-	vim.api.nvim_create_autocmd("FileType", {
+	vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
 		group = group,
 		callback = function(event)
-			disable_auto_indent(event.buf)
-			if not require("core.bigfile").is_big(event.buf) then
+			if vim.bo[event.buf].filetype ~= "" and not require("core.bigfile").is_big(event.buf) then
 				enable_treesitter_folds(event.buf)
 			end
 		end,
 	})
 
-	vim.api.nvim_create_autocmd("BufWinEnter", {
-		group = group,
-		callback = function(event)
-			if vim.bo[event.buf].filetype ~= "" then
-				disable_auto_indent(event.buf)
-				if not require("core.bigfile").is_big(event.buf) then
-					enable_treesitter_folds(event.buf)
-				end
-			end
-		end,
-	})
-
-	require("nvim-treesitter").install(require("core.settings").treesitter_deps)
+	local ts = require("nvim-treesitter")
+	local installed = {}
+	for _, lang in ipairs(ts.get_installed()) do
+		installed[lang] = true
+	end
+	local missing = vim.tbl_filter(function(lang)
+		return not installed[lang]
+	end, require("core.settings").treesitter_deps)
+	if #missing > 0 then
+		ts.install(missing)
+	end
 end

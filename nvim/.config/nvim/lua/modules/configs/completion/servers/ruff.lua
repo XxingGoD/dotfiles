@@ -2,17 +2,18 @@
 return {
 	cmd = { "ruff", "server" },
 	filetypes = { "python" },
-	root_markers = { "pyproject.toml", "ruff.toml", ".ruff.toml", ".git" },
+	root_dir = function(bufnr, on_dir)
+		local root = vim.fs.root(bufnr, { { "pyproject.toml", "ruff.toml", ".ruff.toml", ".git", ".venv" } })
+		local home = vim.uv.os_homedir()
+		if not root or root == home then
+			root = vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr))
+		end
+		if root and root ~= home then
+			on_dir(root)
+		end
+	end,
 	init_options = {
 		settings = {
-			configuration = {
-				lint = {
-					["per-file-ignores"] = {
-						["**/exp*.py"] = { "E731" },
-						["**/*pwn*.py"] = { "E731" },
-					},
-				},
-			},
 			lint = {
 				select = {
 					-- enable: pycodestyle
@@ -23,11 +24,6 @@ return {
 				extendSelect = {
 					-- enable: isort
 					"I",
-				},
-				ignore = {
-					-- ignore wildcard-import diagnostics
-					"F403",
-					"F405",
 				},
 			},
 			-- the same line length as black

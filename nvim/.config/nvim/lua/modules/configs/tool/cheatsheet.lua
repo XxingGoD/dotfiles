@@ -57,7 +57,7 @@ return function()
 				icon = "📦",
 				heading = "Git",
 				key_value_pairs = {
-					{ keys = "<leader>gg", desc = "打开 lazygit" },
+					{ keys = "<leader>gg", desc = "Git 面板（未安装 lazygit 时使用 Fugitive）" },
 					{ keys = "<leader>gp", desc = "Git push" },
 					{ keys = "<leader>gl", desc = "Git pull" },
 					{ keys = "<leader>gG", desc = "打开 git-fugitive" },

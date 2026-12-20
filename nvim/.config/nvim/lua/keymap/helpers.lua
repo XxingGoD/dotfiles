@@ -41,7 +41,7 @@ end
 
 M.toggle_inlayhint = function()
 	local is_enabled = vim.lsp.inlay_hint.is_enabled({ bufnr = 0 })
-	vim.lsp.inlay_hint.enable(not is_enabled)
+	vim.lsp.inlay_hint.enable(not is_enabled, { bufnr = 0 })
 	vim.notify(
 		(is_enabled and "Inlay hint disabled successfully" or "Inlay hint enabled successfully"),
 		vim.log.levels.INFO,
@@ -72,49 +72,12 @@ M.toggle_lazygit = function()
 		end
 		_lazygit:toggle()
 	else
-		vim.notify("Command [lazygit] not found!", vim.log.levels.ERROR, { title = "toggleterm.nvim" })
+		vim.cmd("Git")
 	end
-end
-
-M.select_chat_model = function()
-	local actions = require("telescope.actions")
-	local action_state = require("telescope.actions.state")
-	local finder = require("telescope.finders")
-	local pickers = require("telescope.pickers")
-	local type = require("telescope.themes").get_dropdown()
-	local conf = require("telescope.config").values
-	local models = require("core.settings").chat_models
-	local current_model = models[1]
-
-	pickers
-		.new(type, {
-			prompt_title = "(CodeCompanion) Select Model",
-			finder = finder.new_table({ results = models }),
-			sorter = conf.generic_sorter(type),
-			attach_mappings = function(bufnr)
-				actions.select_default:replace(function()
-					actions.close(bufnr)
-					current_model = action_state.get_selected_entry()[1]
-					vim.g.current_chat_model = current_model
-					vim.notify("Model selected: " .. current_model, vim.log.levels.INFO, { title = "CodeCompanion" })
-				end)
-
-				return true
-			end,
-		})
-		:find()
 end
 
 M.picker = function(method, tele_opts)
-	local prompt_position = require("telescope.config").values.layout_config.horizontal.prompt_position
-	local fzf_opts = { ["--layout"] = prompt_position == "top" and "reverse" or "default" }
-	if require("core.settings").search_backend == "fzf" then
-		require("fzf-lua")[method]({
-			fzf_opts = fzf_opts,
-		})
-	else
-		require("telescope.builtin")[method](tele_opts)
-	end
+	require("telescope.builtin")[method](tele_opts)
 end
 
 return M

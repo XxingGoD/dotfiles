@@ -1,7 +1,8 @@
 local tools = {}
 
 tools["kawre/leetcode.nvim"] = {
-	lazy = false,
+	lazy = vim.fn.argv(0, -1) ~= "leetcode.nvim",
+	cmd = "Leet",
 	build = ":TSUpdate html",
 	dependencies = {
 		"MunifTanjim/nui.nvim",

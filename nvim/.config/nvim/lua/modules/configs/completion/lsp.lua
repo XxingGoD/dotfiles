@@ -1,6 +1,5 @@
 return function()
-	local formatting = require("completion.formatting")
-	formatting.configure_format_on_save()
+	require("completion.formatting")()
 
 	require("completion.neoconf").setup()
 	require("completion.mason").setup()
@@ -9,17 +8,12 @@ return function()
 	local opts = {
 		capabilities = require("cmp_nvim_lsp").default_capabilities(vim.lsp.protocol.make_client_capabilities()),
 	}
-	-- Configure LSPs that are not supported by `mason.nvim` but are available in `nvim-lspconfig`.
-	-- First call |vim.lsp.config()|, then |vim.lsp.enable()| (or use `register_server`, see below)
-	-- to ensure the language server is properly configured and starts automatically.
 	if vim.fn.executable("dart") == 1 then
-		local ok, _opts = pcall(require, "user.configs.lsp-servers.dartls")
-		if not ok then
-			_opts = require("completion.servers.dartls")
-		end
-		local final_opts = vim.tbl_deep_extend("keep", _opts, opts)
-		require("modules.utils").register_server("dartls", final_opts)
+		require("modules.utils").register_server("dartls", opts)
 	end
 
-	pcall(require, "user.configs.lsp")
+	require("user.configs.lsp")
+
+	-- C/C++: clice. Server settings live in `after/lsp/clice.lua`; only fill in client capabilities.
+	require("modules.utils").register_server("clice", opts)
 end

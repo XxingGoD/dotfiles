@@ -1,14 +1,7 @@
 local M = {}
 
 local settings = require("core.settings")
-local config = vim.tbl_deep_extend("force", {
-	enabled = true,
-	size_bytes = 2 * 1024 * 1024,
-	line_count = 20000,
-	combined_size_bytes = 256 * 1024,
-	combined_line_count = 5000,
-	undo_levels = 100,
-}, settings.bigfile or {})
+local config = settings.bigfile
 
 local states = {}
 local treesitter_start_guarded = false
@@ -47,12 +40,12 @@ local window_options = {
 }
 
 local function enabled()
-    return settings.load_big_files_faster ~= false and config.enabled ~= false
+	return settings.load_big_files_faster ~= false and config.enabled ~= false
 end
 
 local function lsp_allowed(bufnr)
-    local filetype = vim.bo[bufnr].filetype
-    return filetype == "python" or filetype == "c" or filetype == "cpp"
+	local b = vim.b[bufnr]
+	return not (b.bigfile or b.large_file) or config.lsp_filetypes[vim.bo[bufnr].filetype] == true
 end
 
 M.lsp_allowed = lsp_allowed
@@ -167,10 +160,6 @@ local function disable_runtime_features(bufnr)
 			end
 		end
 
-        if not lsp_allowed(bufnr) then
-            pcall(vim.diagnostic.enable, false, { bufnr = bufnr })
-            pcall(vim.diagnostic.reset, nil, bufnr)
-        end
 		if type(vim.lsp.inlay_hint.is_enabled) == "function" then
 			local ok, inlay_hint_state = pcall(vim.lsp.inlay_hint.is_enabled, { bufnr = bufnr })
 			if ok then
@@ -181,11 +170,19 @@ local function disable_runtime_features(bufnr)
 		state.base_disabled = true
 	end
 
-    for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
-        if not lsp_allowed(bufnr) then
-            pcall(vim.lsp.buf_detach_client, bufnr, client.id)
-        end
-    end
+	-- FileType may still be empty at BufReadPre. Re-evaluate once it is known.
+	local allowed = lsp_allowed(bufnr)
+	if state.lsp_allowed ~= allowed then
+		state.lsp_allowed = allowed
+		if state.diagnostics_enabled then
+			vim.diagnostic.enable(allowed, { bufnr = bufnr })
+		end
+	end
+	if not allowed then
+		for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
+			vim.lsp.buf_detach_client(bufnr, client.id)
+		end
+	end
 
 	local rainbow = package.loaded["rainbow-delimiters.lib"]
 	if rainbow and rainbow.buffers then
@@ -248,19 +245,6 @@ local function disable_runtime_features(bufnr)
 		pcall(dropbar.exec, "del", { buf = bufnr })
 	end
 
-	local cmp = package.loaded.cmp
-	local cmp_config = package.loaded["cmp.config"]
-	if cmp and cmp_config and cmp.setup and type(cmp.setup.buffer) == "function" then
-		if not state.cmp_overridden then
-			local current = cmp_config.buffers and cmp_config.buffers[bufnr]
-			state.cmp_had_config = current ~= nil
-			state.cmp_config = current and vim.deepcopy(current) or nil
-			state.cmp_overridden = true
-		end
-		pcall(vim.api.nvim_buf_call, bufnr, function()
-			cmp.setup.buffer({ enabled = false })
-		end)
-	end
 end
 
 local function restore_buffer_vars(bufnr, state)
@@ -294,29 +278,11 @@ local function restore_runtime_features(bufnr, state)
 		end
 	end
 
-	local cmp = package.loaded.cmp
-	local cmp_config = package.loaded["cmp.config"]
-	if state.cmp_overridden and cmp and cmp.setup and type(cmp.setup.buffer) == "function" then
-		if state.cmp_had_config then
-			pcall(vim.api.nvim_buf_call, bufnr, function()
-				cmp.setup.buffer(state.cmp_config)
-			end)
-		elseif cmp_config and cmp_config.buffers then
-			cmp_config.buffers[bufnr] = nil
-		end
-	end
-
 	vim.schedule(function()
 		if not valid_buffer(bufnr) or M.is_big(bufnr) then
 			return
 		end
 
-		vim.bo[bufnr].autoindent = false
-		vim.bo[bufnr].cindent = false
-		vim.bo[bufnr].copyindent = false
-		vim.bo[bufnr].indentexpr = ""
-		vim.bo[bufnr].preserveindent = false
-		vim.bo[bufnr].smartindent = false
 		pcall(vim.treesitter.start, bufnr)
 
 		local rainbow = package.loaded["rainbow-delimiters.lib"]
@@ -544,7 +510,8 @@ local function detect_pre(bufnr)
 		mark(bufnr, reason, size, 0)
 	elseif name then
 		local probe_limit = line_probe_limit(size)
-		local lines = probe_limit and count_file_lines(name, probe_limit) or nil
+		-- Each line consumes at least one byte, except the empty buffer.
+		local lines = probe_limit and size >= probe_limit and count_file_lines(name, probe_limit) or nil
 		reason = threshold_reason(size, lines)
 		if reason then
 			mark(bufnr, reason, size, lines)
@@ -581,8 +548,10 @@ local function detect_lines(bufnr)
 	end
 end
 
+local reapply_pending = false
 local function reapply_all()
-	for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+	reapply_pending = false
+	for bufnr in pairs(states) do
 		if M.is_big(bufnr) then
 			M.apply(bufnr)
 		end
@@ -746,7 +715,10 @@ function M.setup()
 		group = group,
 		pattern = "LazyLoad",
 		callback = function()
-			vim.schedule(reapply_all)
+			if next(states) and not reapply_pending then
+				reapply_pending = true
+				vim.schedule(reapply_all)
+			end
 		end,
 		desc = "Disable newly loaded plugins in existing large buffers",
 	})

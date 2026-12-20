@@ -1,56 +1,25 @@
-local function path_exists(path)
-	return vim.uv.fs_stat(path) ~= nil
-end
-
-local home = vim.env.HOME or vim.fn.expand("~")
-local pwn_python = vim.fs.joinpath(home, "CtfTools", "PwnVenv", "bin", "python")
-local pwncli_root = vim.fs.joinpath(home, "CtfTools", "pwncli")
-
-local analysis = {
-	autoSearchPaths = true,
-	diagnosticMode = "openFilesOnly",
-	typeCheckingMode = "standard",
-	diagnosticSeverityOverrides = {
-		-- pwntools exploit scripts commonly use `from pwn import *`
-		-- and small helpers like `debug(...)`, which clash with
-		-- names exported by the library and create noisy false positives.
-		reportAssignmentType = "none",
-		reportWildcardImportFromLibrary = "none",
-	},
-	exclude = {
-		"**/.venv",
-		"**/venv",
-		"**/env",
-		"**/__pycache__",
-		"**/site-packages",
-		"**/dist-packages",
-		"**/PwnVenv",
-	},
-	ignore = {
-		"**/.venv",
-		"**/venv",
-		"**/env",
-		"**/site-packages",
-		"**/dist-packages",
-		"**/PwnVenv",
-	},
-}
-
-if path_exists(pwncli_root) then
-	analysis.extraPaths = { pwncli_root }
-end
-
-local python = {}
-if path_exists(pwn_python) then
-	python.pythonPath = pwn_python
-end
+local python = require("user.python")
 
 return {
-	settings = {
-		python = python,
-		basedpyright = {
-			disableOrganizeImports = true,
-			analysis = analysis,
-		},
-	},
+	before_init = function(_, config)
+		local root = config.root_dir
+		local settings = config.settings
+		local path = python.resolve(root)
+		if path then
+			settings.python = settings.python or {}
+			settings.python.pythonPath = settings.python.pythonPath or path
+		end
+		if python.is_ctf(root) then
+			local analysis = settings.basedpyright.analysis
+			analysis.diagnosticSeverityOverrides = {
+				reportAssignmentType = "none",
+				reportWildcardImportFromLibrary = "none",
+			}
+			local source = vim.fs.joinpath(vim.uv.os_homedir(), "CtfTools", "pwncli")
+			if vim.fn.isdirectory(source) == 1 then
+				analysis.extraPaths = analysis.extraPaths or {}
+				table.insert(analysis.extraPaths, source)
+			end
+		end
+	end,
 }

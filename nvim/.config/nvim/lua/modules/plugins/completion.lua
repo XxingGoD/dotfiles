@@ -1,5 +1,42 @@
 local completion = {}
 
+completion["stevearc/conform.nvim"] = {
+	lazy = true,
+	cmd = "ConformInfo",
+	opts = {
+		formatters_by_ft = {
+			c = { "clang-format" },
+			cpp = { "clang-format" },
+			lua = { "stylua" },
+			go = { "goimports", "gofumpt" },
+			python = { "ruff_format" },
+			sh = { "shfmt" },
+			bash = { "shfmt" },
+			javascript = { "prettier" },
+			javascriptreact = { "prettier" },
+			typescript = { "prettier" },
+			typescriptreact = { "prettier" },
+			vue = { "prettier" },
+			css = { "prettier" },
+			html = { "prettier" },
+			json = { "prettier" },
+			jsonc = { "prettier" },
+			yaml = { "prettier" },
+			markdown = { "prettier" },
+		},
+		formatters = {
+			["clang-format"] = {
+				prepend_args = function(_, ctx)
+					if not vim.fs.root(ctx.dirname, { { ".clang-format", "_clang-format" } }) then
+						return { "--style={BasedOnStyle: LLVM, IndentWidth: 4}" }
+					end
+					return {}
+				end,
+			},
+		},
+	},
+}
+
 completion["neovim/nvim-lspconfig"] = {
 	lazy = true,
 	event = { "BufReadPre", "BufNewFile" },

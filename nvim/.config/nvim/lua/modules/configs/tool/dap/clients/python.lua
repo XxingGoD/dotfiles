@@ -36,38 +36,7 @@ return function()
 			console = "integratedTerminal",
 			program = utils.input_file_path(),
 			pythonPath = function()
-				local venv = vim.env.CONDA_PREFIX
-				if venv then
-					return is_windows and venv .. "/Scripts/pythonw.exe" or venv .. "/bin/python"
-				else
-					return is_windows and "pythonw.exe" or "python3"
-				end
-			end,
-		},
-		{
-			-- NOTE: This setting is for people using venv
-			type = "python",
-			request = "launch",
-			name = "Debug (using venv)",
-			-- Options below are for debugpy, see https://github.com/microsoft/debugpy/wiki/Debug-configuration-settings for supported options
-			console = "integratedTerminal",
-			program = utils.input_file_path(),
-			pythonPath = function()
-				-- Prefer the venv that is defined by the designated environment variable.
-				local cwd, venv = vim.uv.cwd(), vim.env.VIRTUAL_ENV
-				local python = venv and (is_windows and venv .. "/Scripts/pythonw.exe" or venv .. "/bin/python") or ""
-				if vim.fn.executable(python) == 1 then
-					return python
-				end
-
-				-- Otherwise, fall back to check if there are any local venvs available.
-				venv = vim.fn.isdirectory(cwd .. "/venv") == 1 and cwd .. "/venv" or cwd .. "/.venv"
-				python = is_windows and venv .. "/Scripts/pythonw.exe" or venv .. "/bin/python"
-				if vim.fn.executable(python) == 1 then
-					return python
-				else
-					return is_windows and "pythonw.exe" or "python3"
-				end
+				return require("user.python").resolve(vim.fn.expand("%:p:h")) or (is_windows and "python.exe" or "python3")
 			end,
 		},
 	}

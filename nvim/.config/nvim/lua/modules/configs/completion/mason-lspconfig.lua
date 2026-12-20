@@ -4,25 +4,9 @@ M.setup = function()
 	local lsp_deps = require("core.settings").lsp_deps
 	local mason_registry = require("mason-registry")
 	local mason_lspconfig = require("mason-lspconfig")
-	local server_requirements = {
-		gopls = { "go", "gopls" },
-	}
-
-	---@param lsp_name string
-	---@return boolean
-	local function server_is_available(lsp_name)
-		local requirements = server_requirements[lsp_name]
-		if not requirements then
-			return true
-		end
-
-		for _, cmd in ipairs(requirements) do
-			if vim.fn.executable(cmd) ~= 1 then
-				return false
-			end
-		end
-
-		return true
+	local managed = {}
+	for _, name in ipairs(lsp_deps) do
+		managed[name] = true
 	end
 
 	require("modules.utils").load_plugin("mason-lspconfig", {
@@ -52,11 +36,9 @@ M.setup = function()
 		local root_markers = config.root_markers or inherited.root_markers
 
 		config.root_dir = function(bufnr, on_dir)
-            if (vim.b[bufnr].bigfile == true or vim.b[bufnr].large_file == true)
-                and not require("core.bigfile").lsp_allowed(bufnr)
-            then
-                return
-            end
+			if not require("core.bigfile").lsp_allowed(bufnr) then
+				return
+			end
 
 			if type(root_dir) == "function" then
 				root_dir(bufnr, on_dir)
@@ -73,24 +55,8 @@ M.setup = function()
 	---A handler to setup all servers defined under `completion/servers/*.lua`
 	---@param lsp_name string
 	local function mason_lsp_handler(lsp_name)
-		-- rust_analyzer is configured using mrcjkb/rustaceanvim
-		-- warn users if they have set it up manually
-		if lsp_name == "rust_analyzer" then
-			local config_exist = pcall(require, "completion.servers." .. lsp_name)
-			if config_exist then
-				vim.notify(
-					[[
-`rust_analyzer` is configured independently via `mrcjkb/rustaceanvim`. To get rid of this warning,
-please REMOVE your LSP configuration (rust_analyzer.lua) from the `servers` directory and configure
-`rust_analyzer` using the appropriate init options provided by `rustaceanvim` instead.]],
-					vim.log.levels.WARN,
-					{ title = "nvim-lspconfig" }
-				)
-			end
-			return
-		end
-
-		if not server_is_available(lsp_name) then
+		-- Installing another Mason package must not activate a second C/C++ or Rust server.
+		if not managed[lsp_name] or lsp_name == "clangd" or lsp_name == "mcppls" or lsp_name == "rust_analyzer" then
 			return
 		end
 
@@ -108,7 +74,6 @@ please REMOVE your LSP configuration (rust_analyzer.lua) from the `servers` dire
 			-- Case where language server requires its own setup
 			-- Be sure to call `vim.lsp.config()` within the setup function.
 			-- Refer to |vim.lsp.config()| for documentation.
-			-- For an example, see `clangd.lua`.
 			custom_handler(opts)
 			vim.lsp.config(lsp_name, with_bigfile_guard(lsp_name, {}))
 			vim.lsp.enable(lsp_name)
@@ -137,22 +102,8 @@ please REMOVE your LSP configuration (rust_analyzer.lua) from the `servers` dire
 	---Invoked for each Mason package (name or `Package` object) to configure its language server.
 	---@param pkg string|{name: string} Either the package name (string) or a Package object
 	local function setup_lsp_for_package(pkg)
-		-- First try to grab the builtin mappings
-		local mappings = mason_lspconfig.get_mappings().package_to_lspconfig
-		-- If empty or nil, build it by hand
-		if not mappings or vim.tbl_isempty(mappings) then
-			mappings = {}
-			for _, spec in ipairs(mason_registry.get_all_package_specs()) do
-				local lspconfig = vim.tbl_get(spec, "neovim", "lspconfig")
-				if lspconfig then
-					mappings[spec.name] = lspconfig
-				end
-			end
-		end
-
-		-- Figure out the package name and lookup
 		local name = type(pkg) == "string" and pkg or pkg.name
-		local srv = mappings[name]
+		local srv = mason_lspconfig.get_mappings().package_to_lspconfig[name]
 		if not srv then
 			return
 		end
@@ -161,8 +112,12 @@ please REMOVE your LSP configuration (rust_analyzer.lua) from the `servers` dire
 		mason_lsp_handler(srv)
 	end
 
-	for _, pkg in ipairs(mason_registry.get_installed_package_names()) do
-		setup_lsp_for_package(pkg)
+	for _, server in ipairs(mason_lspconfig.get_installed_servers()) do
+		mason_lsp_handler(server)
+	end
+	if vim.fn.executable("go") == 1 and vim.fn.executable("gopls") == 1 and not managed.gopls then
+		managed.gopls = true
+		mason_lsp_handler("gopls")
 	end
 
 	if M._install_handler then

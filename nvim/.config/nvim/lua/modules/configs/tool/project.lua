@@ -3,7 +3,6 @@ return function()
 		manual_mode = false,
 		lsp = {
 			enabled = true,
-			ignore = { "null-ls", "copilot" },
 			use_pattern_matching = false,
 			no_fallback = false,
 		},
@@ -28,6 +27,6 @@ return function()
 		show_hidden = false,
 		silent_chdir = true,
 		scope_chdir = "global",
-		datapath = vim.fn.stdpath("data"),
+		history = { save_dir = vim.fn.stdpath("data") },
 	})
 end

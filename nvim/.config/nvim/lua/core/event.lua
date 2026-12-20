@@ -42,11 +42,9 @@ local mapping = require("keymap.completion")
 vim.api.nvim_create_autocmd("LspAttach", {
 	group = vim.api.nvim_create_augroup("LspKeymapLoader", { clear = true }),
 	callback = function(event)
-        if require("core.bigfile").is_big(event.buf)
-            and not require("core.bigfile").lsp_allowed(event.buf)
-        then
-            return
-        end
+		if not require("core.bigfile").lsp_allowed(event.buf) then
+			return
+		end
 
 		if not _G._debugging then
 			-- LSP Keymaps
@@ -138,11 +136,6 @@ function autocmd.load_autocmds()
 			{ "FileType", "alpha", "setlocal showtabline=0" },
 			{ "FileType", "markdown", "setlocal wrap" },
 			{ "FileType", "dap-repl", "lua require('dap.ext.autocompl').attach()" },
-			{
-				"FileType",
-				"c,cpp",
-				"nnoremap <silent> <buffer> <leader>h <Cmd>LspClangdSwitchSourceHeader<CR>",
-			},
 		},
 		yank = {
 			{

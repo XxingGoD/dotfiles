@@ -130,7 +130,7 @@ local mappings = {
 			end)
 			:with_noremap()
 			:with_silent()
-			:with_desc("git: Toggle lazygit"),
+			:with_desc("git: LazyGit or Fugitive"),
 
 		-- Plugin: trouble
 		["n|gt"] = map_cr("Trouble diagnostics toggle")
@@ -181,17 +181,9 @@ local mappings = {
 			:with_desc("tool: Find patterns"),
 		["v|<leader>fs"] = map_callback(function()
 				local is_config = vim.uv.cwd() == vim_path
-				if require("core.settings").search_backend == "fzf" then
-					require("fzf-lua").grep_project({
-						search = require("fzf-lua.utils").get_visual_selection(),
-						rg_opts = "--column --line-number --no-heading --color=always --smart-case"
-							.. (is_config and " --no-ignore --hidden --glob '!.git/*'" or ""),
-					})
-				else
-					require("telescope-live-grep-args.shortcuts").grep_visual_selection(
-						is_config and { additional_args = { "--no-ignore" } } or {}
-					)
-				end
+				require("telescope-live-grep-args.shortcuts").grep_visual_selection(
+					is_config and { additional_args = { "--no-ignore" } } or {}
+				)
 			end)
 			:with_noremap()
 			:with_silent()
@@ -218,13 +210,7 @@ local mappings = {
 			:with_noremap()
 			:with_silent()
 			:with_desc("tool: Resume last search"),
-		["n|<leader>fR"] = map_callback(function()
-				if require("core.settings").search_backend == "fzf" then
-					require("fzf-lua").resume()
-				else
-					vim.cmd("Telescope resume")
-				end
-			end)
+		["n|<leader>fR"] = map_cr("Telescope resume")
 			:with_noremap()
 			:with_silent()
 			:with_desc("tool: Resume last search"),

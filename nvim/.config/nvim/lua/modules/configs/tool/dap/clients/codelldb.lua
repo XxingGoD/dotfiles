@@ -2,17 +2,11 @@
 return function()
 	local dap = require("dap")
 	local utils = require("modules.utils.dap")
-	local is_windows = require("core.global").is_windows
 
-	dap.adapters.codelldb = {
-		type = "server",
-		port = "${port}",
-		executable = {
-			command = vim.fn.exepath("codelldb"), -- Find codelldb on $PATH
-			args = { "--port", "${port}" },
-			detached = is_windows and false or true,
-		},
-	}
+    dap.adapters.codelldb = {
+        type = "executable",
+        command = vim.fn.exepath("codelldb"), -- Find codelldb on $PATH
+    }
 	dap.configurations.c = {
 		{
 			name = "Debug",

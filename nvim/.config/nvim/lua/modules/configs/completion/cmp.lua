@@ -26,7 +26,9 @@ return function()
 		else
 			diff = entry2.score - entry1.score
 		end
-		return (diff < 0)
+		if diff ~= 0 then
+			return diff < 0
+		end
 	end
 
 	local comparators = {
@@ -45,6 +47,13 @@ return function()
 	}
 
 	local cmp = require("cmp")
+	local default_enabled = cmp.get_config().enabled
+	local bigfile = require("core.bigfile")
+	local lspkind_icons = vim.tbl_deep_extend("force", icons.kind, icons.type, icons.cmp)
+	local source_labels = {
+		buffer = "[BUF]", nvim_lsp = "[LSP]", path = "[PATH]", tmux = "[TMUX]",
+		latex_symbols = "[LTEX]", luasnip = "[SNIP]", spell = "[SPELL]",
+	}
 
 	local function reset_insert_curswant()
 		vim.schedule(function()
@@ -53,6 +62,9 @@ return function()
 	end
 
 	require("modules.utils").load_plugin("cmp", {
+		enabled = function()
+			return not bigfile.is_big(0) and default_enabled()
+		end,
 		preselect = cmp.PreselectMode.None,
 		window = {
 			completion = {
@@ -72,26 +84,12 @@ return function()
 		formatting = {
 			fields = { "abbr", "kind", "menu" },
 			format = function(entry, vim_item)
-				local lspkind_icons = vim.tbl_deep_extend("force", icons.kind, icons.type, icons.cmp)
 				-- load lspkind icons
 				vim_item.kind =
 					string.format(" %s  %s", lspkind_icons[vim_item.kind] or icons.cmp.undefined, vim_item.kind or "")
 
 				-- set up labels for completion entries
-				vim_item.menu = setmetatable({
-					buffer = "[BUF]",
-					orgmode = "[ORG]",
-					nvim_lsp = "[LSP]",
-					path = "[PATH]",
-					tmux = "[TMUX]",
-					latex_symbols = "[LTEX]",
-					luasnip = "[SNIP]",
-					spell = "[SPELL]",
-				}, {
-					__index = function()
-						return "[BTN]" -- builtin/unknown source names
-					end,
-				})[entry.source.name]
+				vim_item.menu = source_labels[entry.source.name] or "[BTN]"
 
 				-- cut down long results
 				local label = vim_item.abbr
@@ -121,7 +119,13 @@ return function()
 			["<C-n>"] = cmp.mapping.select_next_item({ behavior = cmp.SelectBehavior.Select }),
 			["<C-d>"] = cmp.mapping.scroll_docs(-4),
 			["<C-f>"] = cmp.mapping.scroll_docs(4),
-			["<C-w>"] = cmp.mapping.abort(),
+			["<C-w>"] = cmp.mapping(function(fallback)
+				if cmp.visible() then
+					cmp.abort()
+				else
+					fallback()
+				end
+			end, { "i" }),
 			["<Tab>"] = cmp.mapping(function(fallback)
 				if cmp.visible() then
 					cmp.select_next_item({ behavior = cmp.SelectBehavior.Select })

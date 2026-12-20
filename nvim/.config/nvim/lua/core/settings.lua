@@ -4,10 +4,6 @@ local settings = {}
 ---@type boolean
 settings["use_ssh"] = true
 
--- Set to false if you don't use Copilot.
----@type boolean
-settings["use_copilot"] = false
-
 -- Set to false if you don't want to format on save.
 ---@type boolean
 settings["format_on_save"] = false
@@ -20,15 +16,7 @@ settings["format_timeout"] = 1000
 ---@type boolean
 settings["format_notify"] = false
 
--- Set to true if you want to format ONLY the *changed lines* as defined by your version control system.
--- NOTE: This will only be respected if:
---  > The buffer is under version control (Git or Mercurial);
---  > Any server attached to the buffer supports the |DocumentRangeFormattingProvider| capability.
--- Otherwise, Neovim will fall back to formatting the whole buffer and issue a warning.
----@type boolean
-settings["format_modifications_only"] = false
-
--- Filetypes in this list will skip LSP formatting if the value is true.
+-- Filetypes blocked for both manual and automatic formatting.
 ---@type table<string, boolean>
 settings["formatter_block_list"] = {
 	-- Example
@@ -38,13 +26,12 @@ settings["formatter_block_list"] = {
 -- Servers in this list will skip formatting capabilities if the value is true.
 ---@type table<string, boolean>
 settings["server_formatting_block_list"] = {
-	clangd = true,
 	lua_ls = true,
 	ruff = false, -- set to false to enable ruff formatting, see discussion #1485
 	ts_ls = true,
 }
 
--- Directories where formatting on save is disabled.
+-- Directories where formatting is disabled.
 -- NOTE: Strings may contain regular expressions (vim regex). |regexp|
 -- NOTE: Directories are automatically normalized using |vim.fs.normalize()|.
 ---@type string[]
@@ -75,7 +62,6 @@ settings["load_big_files_faster"] = true
 
 -- Files at or above either hard threshold use a reduced feature set. The
 -- combined thresholds catch moderately large, structurally complex files.
----@type { enabled: boolean, size_bytes: integer, line_count: integer, combined_size_bytes: integer, combined_line_count: integer, undo_levels: integer }
 settings["bigfile"] = {
 	enabled = true,
 	size_bytes = 2 * 1024 * 1024,
@@ -83,6 +69,7 @@ settings["bigfile"] = {
 	combined_size_bytes = 96 * 1024,
 	combined_line_count = 3000,
 	undo_levels = 100,
+	lsp_filetypes = { python = true },
 }
 
 -- Customize the global color palette here.
@@ -112,13 +99,6 @@ settings["background"] = "dark"
 ---@type string
 settings["external_browser"] = "xdg-open"
 
--- Set the search backend here.
--- `telescope` is fine for most use cases.
--- `fzf` is faster for large repos but needs the `fzf` binary in $PATH.
--- If missing, errors are expected until the binary is installed.
----@type "telescope"|"fzf"
-settings["search_backend"] = "telescope"
-
 -- Set to false to disable LSP inlay hints.
 ---@type boolean
 settings["lsp_inlayhints"] = false
@@ -129,22 +109,15 @@ settings["lsp_inlayhints"] = false
 settings["lsp_deps"] = {
 	"bashls",
 	"basedpyright",
+	"jdtls", -- Java
 	"lua_ls",
 	"ruff",
+	"ts_ls", -- TypeScript/JavaScript
 }
 
--- General-purpose sources for none-ls to install during bootstrap.
--- Supported sources: https://github.com/nvimtools/none-ls.nvim/tree/main/lua/null-ls/builtins
----@type string[]
-settings["null_ls_deps"] = {
-	"clang_format",
-	"gofumpt",
-	"goimports",
-	"prettier",
-	"shfmt",
-	"stylua",
-	"vint",
-}
+if vim.fn.executable("go") == 1 and vim.fn.executable("gopls") == 0 then
+	table.insert(settings.lsp_deps, "gopls")
+end
 
 -- Debug Adapter Protocol (DAP) clients to install and configure during bootstrap.
 -- Supported DAPs: https://github.com/jay-babu/mason-nvim-dap.nvim/blob/main/lua/mason-nvim-dap/mappings/source.lua
@@ -166,6 +139,7 @@ settings["treesitter_deps"] = {
 	"go",
 	"gomod",
 	"html",
+	"java",
 	"javascript",
 	"json",
 	"latex",
@@ -230,42 +204,6 @@ settings["dashboard_image"] = {
 	[[⡝⡵⡕⡀⠑⠳⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠛⢉⡠⡲⡫⡪⡪⡣																					 ]],
 	[[												 Powered By  eovim												 ]],
 	[[																													 ]],
-}
-
--- Set it to false if you don't use AI chat functionality.
----@type boolean
-settings["use_chat"] = true
-
--- Set the language to use for AI chat response here.
---- @type string
-settings["chat_lang"] = "English"
-
--- Set environment variable here to read API key for AI chat.
--- or you can set it to a command that reads the API key from your password manager.
--- e.g. "cmd:op read op://personal/OpenAI/credential --no-new
---- @type string
-settings["chat_api_key"] = "CODE_COMPANION_KEY"
-
--- Set the chat models here and use the first entry as default model.
--- We use `openrouter` as the chat model provider by default (No vested interest).
--- You need to register an account on openrouter and generate an api key.
--- We read the api key by reading the env variable: `CODE_COMPANION_KEY`.
--- All available models can be found here: https://openrouter.ai/models.
---- @type string[]
-settings["chat_models"] = {
-	-- free models
-	"moonshotai/kimi-k2:free", -- default
-	"qwen/qwen3-coder:free",
-	"deepseek/deepseek-chat-v3-0324:free",
-	"deepseek/deepseek-r1:free",
-	"google/gemma-3-27b-it:free",
-	-- paid models
-	"openai/codex-mini",
-	"openai/gpt-4.1-mini",
-	"google/gemini-2.5-flash-lite",
-	"google/gemini-2.5-flash",
-	"anthropic/claude-3.7-sonnet",
-	"anthropic/claude-sonnet-4",
 }
 
 return require("modules.utils").extend_config(settings, "user.settings")

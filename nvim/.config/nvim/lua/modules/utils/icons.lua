@@ -209,15 +209,10 @@ local data = {
 		Stopped = "",
 		Terminate = "󰝤",
 	},
-	aichat = {
-		Chat = "󱜸",
-		Copilot = "",
-		Me = "",
-	},
 }
 
 ---Get a specific icon set.
----@param category "kind"|"type"|"documents"|"git"|"ui"|"diagnostics"|"misc"|"cmp"|"dap"|"aichat"
+---@param category "kind"|"type"|"documents"|"git"|"ui"|"diagnostics"|"misc"|"cmp"|"dap"
 ---@param add_space? boolean @Add trailing whitespace after the icon.
 function icons.get(category, add_space)
 	if add_space then
