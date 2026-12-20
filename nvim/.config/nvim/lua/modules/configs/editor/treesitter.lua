@@ -64,13 +64,16 @@ return function()
 
 	local ts = require("nvim-treesitter")
 	local installed = {}
-	for _, lang in ipairs(ts.get_installed()) do
+	for _, lang in ipairs(ts.get_installed("parsers")) do
 		installed[lang] = true
 	end
 	local missing = vim.tbl_filter(function(lang)
 		return not installed[lang]
 	end, require("core.settings").treesitter_deps)
 	if #missing > 0 then
-		ts.install(missing)
+		local task = ts.install(missing, { force = true })
+		if vim.g.starlight_install then
+			assert(task:wait(300000), "Tree-sitter installation failed")
+		end
 	end
 end

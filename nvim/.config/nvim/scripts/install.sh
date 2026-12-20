@@ -1,304 +1,179 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
-# We don't need return codes for "$(command)", only stdout is needed.
-# Allow `[[ -n "$(command)" ]]`, `func "$(command)"`, pipes, etc.
-# shellcheck disable=SC2312
+usage() {
+	cat <<'EOF'
+Starlight / Neovim · Linux 安装器
+用法：bash scripts/install.sh [选项]
 
-set -uo pipefail
+  --dry-run       仅预览，不写文件、不联网
+  -y, --yes       按计划执行，适合无人值守安装
+  --deps          同时用 pacman 安装 Arch Linux 依赖（需要 sudo）
+  --link          软链接到当前仓库（默认）
+  --copy          安装独立副本
+  --target DIR    指定配置目录（默认 $XDG_CONFIG_HOME/nvim）
+  --no-bootstrap  只部署配置，不下载插件、解析器和开发工具
+  --no-color      禁用颜色，也可设置 NO_COLOR
+  -h, --help      显示帮助
 
-# global-scope vars
-REQUIRED_NVIM_VERSION=0.11.0
-REQUIRED_NVIM_VERSION_LEGACY=0.10.0
-USE_SSH=1
-CLONE_ATTR=("--progress")
-DEST_DIR="${HOME}/.config/nvim"
-BACKUP_DIR="${DEST_DIR}_backup-$(date +%Y%m%dT%H%M%S)"
-
-abort() {
-	printf "%s\n" "$@" >&2
-	exit 1
+已有配置会备份到目标旁边。插件和 Mason 使用当前用户的 nvim 数据目录，
+不会改写 shell 启动文件。自定义路径不会改变 nvim 默认加载的位置。
+EOF
 }
 
-# Fail fast with a concise message when not using bash
-# Single brackets are needed here for POSIX compatibility
-# shellcheck disable=SC2292
-if [ -z "${BASH_VERSION:-}" ]; then
-	abort "Bash is required to interpret this script."
-fi
-
-# Check if script is run with force-interactive mode in CI
-if [[ -n "${CI-}" && -n "${INTERACTIVE-}" ]]; then
-	abort "Cannot run force-interactive mode in CI."
-fi
-
-# String formatters
-if [[ -t 1 ]]; then
-	tty_escape() { printf "\033[%sm" "$1"; }
-else
-	tty_escape() { :; }
-fi
-
-tty_mkbold() { tty_escape "1;$1"; }
-tty_underline="$(tty_escape "4;39")"
-tty_yellow="$(tty_escape "0;33")"
-tty_blue="$(tty_mkbold 34)"
-tty_red="$(tty_mkbold 31)"
-tty_bold="$(tty_mkbold 39)"
-tty_reset="$(tty_escape 0)"
-
-shell_join() {
-	local arg
-	printf "%s" "$1"
+mode='link'
+bootstrap=1
+deps=0
+yes=0
+dry=0
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+target=$config_home/nvim
+while (($#)); do
+	case $1 in
+		--link) mode='link' ;;
+		--copy) mode=copy ;;
+		--target) [[ -n ${2:-} && $2 != -* ]] || { echo '--target 需要目录' >&2; exit 2; }; target=$2; shift ;;
+		--deps) deps=1 ;;
+		--no-bootstrap) bootstrap=0 ;;
+		--dry-run) dry=1 ;;
+		-y|--yes) yes=1 ;;
+		--no-color) NO_COLOR=1 ;;
+		-h|--help) usage; exit 0 ;;
+		*) printf '未知选项：%s\n' "$1" >&2; usage >&2; exit 2 ;;
+	esac
 	shift
-	for arg in "$@"; do
-		printf " "
-		printf "%s" "${arg// /\ }"
+done
+
+blue='' cyan='' green='' red='' gold='' reset=''
+if [[ -t 1 && ${TERM:-dumb} != dumb && ! -v NO_COLOR ]]; then
+	blue=$'\e[1;38;5;111m' cyan=$'\e[38;5;117m' green=$'\e[38;5;150m'
+	red=$'\e[38;5;210m' gold=$'\e[38;5;222m' reset=$'\e[0m'
+fi
+step() { printf '\n  %s%s / 04%s  %s%s%s\n' "$cyan" "$1" "$reset" "$blue" "$2" "$reset"; }
+info() { printf '  %s│%s  %s\n' "$cyan" "$reset" "$*"; }
+ok()   { printf '  %s✓%s  %s\n' "$green" "$reset" "$*"; }
+warn() { printf '  %s!%s  %s\n' "$gold" "$reset" "$*" >&2; }
+die()  { printf '  %s×%s  %s\n' "$red" "$reset" "$*" >&2; exit 1; }
+
+script=$(realpath -- "${BASH_SOURCE[0]}")
+source_dir=$(dirname -- "$(dirname -- "$script")")
+[[ -f $source_dir/init.lua && -f $source_dir/lazy-lock.json ]] || die '请从完整的 nvim 配置目录运行。'
+# Resolve the parent only: the final symlink is itself the item to back up.
+name=$(basename -- "$target")
+[[ $name != / && $name != . && $name != .. ]] || die '不能以根目录或相对目录标记作为目标。'
+parent=$(realpath -m -- "$(dirname -- "$target")")
+target=${parent%/}/$name
+home=$(realpath -- "$HOME")
+[[ $target != "$home" && $home != "$target/"* && $target != "$(realpath -m -- "$config_home")" ]] || die '拒绝替换主目录或整个配置目录。'
+[[ $target != "$source_dir/"* && $source_dir != "$target/"* ]] || die '源和目标不能互相包含。'
+
+printf '\n  %s╭── ✦  STARLIGHT%s\n  %s╰──%s %sNEOVIM%s  /  安装向导\n' "$cyan" "$reset" "$cyan" "$reset" "$blue" "$reset"
+step 01 '安装计划'
+info "来源  $source_dir"
+info "目标  $target"
+if [[ $mode == link ]]; then info '方式  软链接 · 跟随仓库更新'; else info '方式  独立副本'; fi
+if ((bootstrap)); then info '组件  Lazy · Tree-sitter · Mason'; else info '组件  仅配置文件'; fi
+packages=(neovim git base-devel curl unzip tar gzip ripgrep fd nodejs npm python python-pip python-pynvim tree-sitter-cli go jdk21-openjdk lazygit zoxide wl-clipboard ttf-jetbrains-mono-nerd)
+if ((deps)); then
+	command -v pacman >/dev/null || die '--deps 仅支持 Arch Linux。'
+	info "pacman --needed  ${packages[*]}"
+fi
+
+plan=install
+if [[ $target -ef $source_dir ]]; then
+	if [[ $mode == link || ! -L $target ]]; then plan=keep; fi
+elif [[ $mode == copy && -d $target && ! -L $target ]] && diff -qr --no-dereference -- "$source_dir" "$target" >/dev/null; then
+	plan=keep
+fi
+if [[ $plan == keep ]]; then
+	ok '已是当前配置，无需替换。'
+elif [[ -e $target || -L $target ]]; then
+	if [[ ! -L $target && ! -f $target/init.lua && ! -f $target/init.vim ]]; then
+		[[ -d $target && -z $(ls -A -- "$target") ]] || die '拒绝替换无法识别的非 Neovim 路径。'
+	fi
+	plan=backup
+	warn "原配置将保留为 $target.backup-时间戳-进程号"
+fi
+if ((dry)); then info '预览结束 · 未做任何更改'; exit 0; fi
+if ((!yes)); then
+	[[ -t 0 ]] || die '非交互安装请显式传入 --yes。'
+	printf '\n  %s继续安装？%s [y/N] ' "$gold" "$reset"
+	read -r reply || exit 1
+	[[ $reply =~ ^([yY]|[yY][eE][sS])$ ]] || { info '已取消'; exit 0; }
+fi
+
+step 02 '检查运行环境'
+if ((deps)); then
+	args=(-S --needed)
+	if ((yes)); then args+=(--noconfirm); fi
+	sudo pacman "${args[@]}" "${packages[@]}"
+fi
+if ((bootstrap)); then
+	missing=()
+	for tool in nvim git curl unzip tar gzip make cc node npm python3; do
+		command -v "$tool" >/dev/null || missing+=("$tool")
 	done
-}
-
-execute() {
-	if ! "$@"; then
-		abort "$(printf "Failed during: %s" "$(shell_join "$@")")"
+	((${#missing[@]} == 0)) || die "缺少 ${missing[*]}。Arch 可加 --deps，或用 --no-bootstrap 仅部署配置。"
+	version=$(nvim --version)
+	if [[ ! $version =~ ^NVIM\ v([0-9]+)\.([0-9]+) ]] || ((BASH_REMATCH[1] == 0 && BASH_REMATCH[2] < 12)); then
+		die '需要 Neovim 0.12 或更高版本。'
 	fi
-}
-
-major_minor() {
-	echo "${1%%.*}.$(
-		x="${1#*.}"
-		echo "${x%%.*}"
-	)"
-}
-
-chomp() {
-	printf "%s" "${1/"$'\n'"/}"
-}
-
-info() {
-	printf "${tty_blue}==>${tty_bold} %s${tty_reset}\n" "$(shell_join "$@")"
-}
-
-info_ext() {
-	printf "${tty_bold}    %s${tty_reset}\n" "$(shell_join "$@")"
-}
-
-warn() {
-	printf "${tty_yellow}Warning:${tty_reset} %s\n" "$(chomp "$1")"
-}
-
-warn_ext() {
-	printf "         %s\n" "$(chomp "$1")"
-}
-
-getc() {
-	local save_state
-	save_state="$(/bin/stty -g)"
-	/bin/stty raw -echo
-	IFS='' read -r -n 1 -d '' "$@"
-	/bin/stty "${save_state}"
-}
-
-ring_bell() {
-	# Use the shell's audible bell
-	if [[ -t 1 ]]; then
-		printf "\a"
-	fi
-}
-
-wait_for_user() {
-	local c
-	printf "\n"
-	echo "Press ${tty_bold}RETURN${tty_reset}/${tty_bold}ENTER${tty_reset} to continue or any other key to abort..."
-	getc c
-	# we test for \r and \n because some stuff does \r instead
-	if ! [[ "$c" == $'\r' || "$c" == $'\n' ]]; then
-		abort "${tty_red}Aborted.${tty_reset}"
-	fi
-}
-
-version_ge() {
-	[[ "${1%.*}" -gt "${2%.*}" ]] || [[ "${1%.*}" -eq "${2%.*}" && "${1#*.}" -ge "${2#*.}" ]]
-}
-
-prompt_confirm() {
-	local choice
-	while true; do
-		read -r -p "$1 [Y/n]: " choice
-		case "$choice" in
-		[yY][eE][sS] | [yY])
-			return 1
-			;;
-		[nN][oO] | [nN])
-			return 0
-			;;
-		*)
-			if [[ -z "$choice" ]]; then
-				return 1
-			fi
-			printf "${tty_red}%s\n\n${tty_reset}" "Input invalid! Please enter one of the following: '[y/yes]' or '[n/no]'."
-			;;
-		esac
+	ok "${version%%$'\n'*}"
+	for tool in rg fd tree-sitter go java lazygit clice zoxide; do
+		command -v "$tool" >/dev/null || warn "未找到 $tool，相关功能受限。"
 	done
-}
-
-check_ssh() {
-	info "Validating SSH connection..."
-	ssh -T git@github.com &>/dev/null
-	if ! [ $? -eq 1 ]; then
-		info "We'll use HTTPS to fetch and update plugins."
-		return 0
-	else
-		prompt_confirm "Do you prefer to use SSH to fetch and update plugins? (otherwise HTTPS)"
-		return $?
-	fi
-}
-
-clone_pref() {
-	info "Checking 'git clone' preferences..."
-	if ! prompt_confirm "Would you like to perform a shallow clone ('--depth=1')?"; then
-		CLONE_ATTR+=("--depth=1")
-	fi
-}
-
-check_nvim_version() {
-	local nvim_version
-	nvim_version="$(nvim --version | head -n1 | sed -e 's|^[^0-9]*||' -e 's| .*||')"
-	if version_ge "$(major_minor "${nvim_version##* }")" "$(major_minor "$1")"; then
-		return 0
-	else
-		return 1
-	fi
-}
-
-clone_repo() {
-	if check_nvim_version "${REQUIRED_NVIM_VERSION}"; then
-		execute "git" "clone" "-b" "main" "${CLONE_ATTR[@]}" "$1" "${DEST_DIR}"
-	elif check_nvim_version "${REQUIRED_NVIM_VERSION_LEGACY}"; then
-		warn "You have outdated Nvim installed (< ${REQUIRED_NVIM_VERSION})."
-		info "Automatically redirecting you to the latest compatible version..."
-		execute "git" "clone" "-b" "0.10" "${CLONE_ATTR[@]}" "$1" "${DEST_DIR}"
-	else
-		warn "You have outdated Nvim installed (< ${REQUIRED_NVIM_VERSION_LEGACY})."
-		abort "$(
-			cat <<EOABORT
-You have a legacy Neovim distribution installed.
-Please make sure you have nvim v${REQUIRED_NVIM_VERSION_LEGACY} installed at the very least.
-EOABORT
-		)"
-	fi
-}
-
-# Check if both `INTERACTIVE` and `NONINTERACTIVE` are set
-# Always use single-quoted strings with `exp` expressions
-# shellcheck disable=SC2016
-if [[ -n "${INTERACTIVE-}" && -n "${NONINTERACTIVE-}" ]]; then
-	abort 'Both `$INTERACTIVE` and `$NONINTERACTIVE` are set. Please unset at least one variable and try again.'
-fi
-
-# Check if script is run non-interactively (e.g. CI)
-# If it is run non-interactively we should not prompt for confirmation.
-# Always use single-quoted strings with `exp` expressions
-# shellcheck disable=SC2016
-if [[ -z "${NONINTERACTIVE-}" ]]; then
-	if [[ -n "${CI-}" ]]; then
-		warn 'Running in non-interactive mode because `$CI` is set.'
-		NONINTERACTIVE=1
-	elif [[ ! -t 0 ]]; then
-		if [[ -z "${INTERACTIVE-}" ]]; then
-			warn 'Running in non-interactive mode because `stdin` is not a TTY.'
-			NONINTERACTIVE=1
-		else
-			warn 'Running in interactive mode despite `stdin` not being a TTY because `$INTERACTIVE` is set.'
-		fi
-	fi
 else
-	info 'Running in non-interactive mode because `$NONINTERACTIVE` is set.'
+	info '跳过开发工具检查'
 fi
 
-if ! command -v perl >/dev/null; then
-	abort "$(
-		cat <<EOABORT
-Perl is required to interpret this script. See:
-  ${tty_underline}https://www.perl.org/get.html${tty_reset}
-EOABORT
-	)"
-fi
-
-if ! command -v nvim >/dev/null; then
-	abort "$(
-		cat <<EOABORT
-You must install Neovim before installing this Nvim config. See:
-  ${tty_underline}https://github.com/neovim/neovim/wiki/Installing-Neovim${tty_reset}
-EOABORT
-	)"
-fi
-
-if ! command -v git >/dev/null; then
-	abort "$(
-		cat <<EOABORT
-You must install Git before installing this Nvim config. See:
-  ${tty_underline}https://git-scm.com/${tty_reset}
-EOABORT
-	)"
-fi
-
-# Always use HTTPS when this script is run non-interactively (e.g. CI)
-if [[ -n "${NONINTERACTIVE-}" ]]; then
-	USE_SSH=0
-fi
-
-info "This script will install ayamir/nvimdots to:"
-echo "${DEST_DIR}"
-
-if [[ -d "${DEST_DIR}" ]]; then
-	warn "The destination folder: \"${DEST_DIR}\" already exists."
-	warn_ext "We will make a backup for you at \"${BACKUP_DIR}\"."
-fi
-
-if [[ -z "${NONINTERACTIVE-}" ]]; then
-	ring_bell
-	wait_for_user
-
-	if check_ssh; then
-		USE_SSH=0
+mkdir -p -- "$parent"
+work=$(mktemp -d -- "$parent/.nvim-install.XXXXXXXX")
+backup=''
+cleanup() {
+	local status=$?
+	if [[ -n $backup && ! -e $target && ! -L $target && ( -e $backup || -L $backup ) ]]; then
+		mv -Tn -- "$backup" "$target" || warn "请手动恢复 $backup"
 	fi
-	clone_pref
-fi
-
-if [[ -d "${DEST_DIR}" ]]; then
-	execute "mv" "-f" "${DEST_DIR}" "${BACKUP_DIR}"
-fi
-
-info "Fetching in progress..."
-if [[ "${USE_SSH}" -eq "1" ]]; then
-	clone_repo "git@github.com:ayamir/nvimdots.git"
+	rm -rf -- "$work"
+	exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+step 03 '准备插件与开发工具'
+if ((bootstrap)); then
+	# Stage an independent copy so a failed startup or a Lazy lockfile write
+	# cannot replace the active config or modify the checkout.
+	cp -a -- "$source_dir" "$work/nvim"
+	info '按锁文件补齐插件，等待解析器与 Mason 安装完成…'
+	info '首次安装可能需要几分钟，不会清理已有插件。'
+	if ! (cd "$work" && XDG_CONFIG_HOME="$work" NVIM_APPNAME=nvim GIT_TERMINAL_PROMPT=0 \
+		nvim --headless -n -i NONE --cmd 'let g:starlight_install = 1' \
+		'+lua dofile(vim.fn.stdpath("config") .. "/scripts/bootstrap.lua")' '+qa!') >"$work/bootstrap.log" 2>&1; then
+		cat "$work/bootstrap.log" >&2
+		die '组件安装失败，未切换配置。修复上方错误后可重新运行。'
+	fi
+	grep '^STARLIGHT: ' "$work/bootstrap.log" | sed 's/^STARLIGHT: /     /' || die '未收到 Neovim 完成确认，未切换配置。'
+	ok '插件、解析器和开发工具已就绪'
 else
-	clone_repo "https://github.com/ayamir/nvimdots.git"
+	info '已跳过联网初始化'
 fi
 
-cd "${DEST_DIR}" || return
-execute "cp" "-fRpP" "${DEST_DIR}/lua/user_template/" "${DEST_DIR}/lua/user"
-
-if [[ "${USE_SSH}" -eq "0" ]]; then
-	info "Changing default fetching method to HTTPS..."
-	execute "perl" "-pi" "-e" "s/\[\"use_ssh\"\] \= true/\[\"use_ssh\"\] \= false/g" "${DEST_DIR}/lua/user/settings.lua"
+step 04 '启用配置'
+if [[ $plan != keep ]]; then
+	if [[ $mode == link ]]; then ln -s -- "$source_dir" "$work/ready"; else cp -a -- "$source_dir" "$work/ready"; fi
+	if [[ $plan == backup ]]; then
+		backup=$target.backup-$(date +%Y%m%d-%H%M%S)-$$
+		mv -Tn -- "$target" "$backup"
+		[[ ! -e $target && ! -L $target ]] || die '备份路径冲突，未替换配置。'
+		info "备份  $backup"
+	fi
+	mv -Tn -- "$work/ready" "$target"
+	[[ ! -e $work/ready && ! -L $work/ready ]] || die '目标已被其他程序创建，未覆盖。'
 fi
-
-info "Spawning Neovim and fetching plugins... (You'll be redirected shortly)"
-info "NOTE: Please make sure you have a Rust Toolchain installed ${tty_underline}via \`rustup\`${tty_reset}${tty_bold}! Otherwise, unexpected things may"
-info_ext "      happen. See: ${tty_underline}https://www.rust-lang.org/tools/install${tty_reset}."
-info_ext ""
-info "If lazy.nvim failed to fetch any plugin(s), manunally execute \`:Lazy sync\` until everything is up-to-date."
-cat <<EOS
-
-Thank you for using this set of configuration!
-- Project Homepage:
-    ${tty_underline}https://github.com/ayamir/nvimdots${tty_reset}
-- Further documentation (including executables you ${tty_bold}must${tty_reset} install for full functionality):
-    ${tty_underline}https://github.com/ayamir/nvimdots/wiki/Prerequisites${tty_reset}
-EOS
-
-if [[ -z "${NONINTERACTIVE-}" ]]; then
-	ring_bell
-	wait_for_user
-	nvim
+ok "配置就绪  $target"
+if [[ $target == "$(realpath -m -- "$config_home")/nvim" ]]; then
+	printf '\n  %s启动  nvim%s    Space ?  快捷键    Space ff  搜索\n\n' "$green" "$reset"
+else
+	info '自定义目录已部署；默认 nvim 配置路径未切换。'
 fi

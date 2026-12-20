@@ -45,7 +45,7 @@ jobs:
         if: ${{ steps.check_lockfile.outputs.files_exists == 'true' && steps.new-commits.outputs.new_commit_count > 0 }}
         timeout-minutes: 5
         run: |
-          ./scripts/install.sh
+          ./scripts/install.sh --yes --copy --no-bootstrap
           nvim --headless "+Lazy! update" +qa
           cp -pv "${HOME}/.config/nvim/lazy-lock.json" .
 
