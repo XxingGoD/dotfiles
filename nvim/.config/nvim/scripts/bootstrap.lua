@@ -1,13 +1,19 @@
 -- Invoked by install.sh in a temporary XDG_CONFIG_HOME. Lazy installs missing
 -- plugins during startup. Warm the LSP client config, then provision explicit
 -- packages because MasonInstall has no reliable error result across versions.
+local function progress(label)
+	io.stdout:write("\nSTARLIGHT> ", label, "\n")
+	io.stdout:flush()
+end
+
 local function bootstrap()
 	assert(vim.v.errmsg == "", "配置加载错误: " .. tostring(vim.v.errmsg))
 	local settings = require("core.settings")
-	local lazy = require("lazy")
+	progress("Lazy · 检查插件")
 	-- Let Lazy finish any startup installs/builds before loading optional configs.
 	local runner = require("lazy.manage").install({ wait = true, show = false })
 	assert(runner and not runner:is_running(), "Lazy 安装未完成")
+	progress("Tree-sitter · 解析器")
 	require("lazy.core.loader").load({ "nvim-lspconfig", "mason-nvim-dap.nvim", "nvim-treesitter" }, {})
 	local plugins = require("lazy.core.config").plugins
 	local failed = {}
@@ -18,13 +24,13 @@ local function bootstrap()
 	end
 	assert(#failed == 0, "插件安装失败: " .. table.concat(failed, ", "))
 	-- Start the LSP config and Mason registry before direct package requests.
+	progress("Mason · 更新索引")
 	require("completion.lsp")()
 	local registry = require("mason-registry")
 	registry.refresh()
 	local lsp = require("mason-lspconfig").get_mappings().lspconfig_to_package
 	local dap = require("mason-nvim-dap.mappings.source").nvim_dap_to_package
 	local packages = { "clang-format", "stylua", "prettier", "shfmt" }
-	local optional = { "vim", "vint" }
 	if vim.fn.executable("go") == 1 then
 		vim.list_extend(packages, { "goimports", "gofumpt" })
 	end
@@ -39,79 +45,59 @@ local function bootstrap()
 		local name = assert(dap[adapter], "Mason 无法解析调试器: " .. adapter)
 		if adapter ~= "delve" or vim.fn.executable("go") == 1 then
 			packages[#packages + 1] = name
-		else
-			optional[#optional + 1] = name
 		end
 	end
 	local manifest = {}
+	local ready = 0
+	local function report(name)
+		progress(("Mason %d/%d · %s"):format(ready, #packages, name))
+	end
 	for _, name in ipairs(packages) do
-		local ok, pkg = pcall(registry.get_package, name)
-		if not ok then
-			if vim.tbl_contains(optional, name) then
-				print("STARLIGHT warning: 跳过可选 Mason 工具 " .. name)
-			else
-				assert(ok, "Mason 找不到软件包: " .. name)
-			end
-		elseif not pkg:is_installed() and not pkg:is_installing() then
-			manifest[name] = { ok = nil, attempts = 0 }
+		local pkg = registry.get_package(name)
+		if pkg:is_installed() then
+			ready = ready + 1
+		else
+			local state = { attempts = 0, pkg = pkg }
+			manifest[name] = state
 			local function start_install()
-				manifest[name].attempts = manifest[name].attempts + 1
-				manifest[name].ok = nil
-				manifest[name].err = nil
+				state.attempts = state.attempts + 1
 				pkg:install({}, function(success, err)
 					if success then
-						manifest[name].ok = true
-					elseif manifest[name].attempts < 3 then
+						return
+					elseif state.attempts < 3 then
 						vim.schedule(function()
 							if not pkg:is_installed() and not pkg:is_installing() then
 								start_install()
 							end
 						end)
 					else
-						manifest[name].ok = false
-						manifest[name].err = tostring(err)
+						state.err = tostring(err)
 					end
 				end)
 			end
-			start_install()
+			if not pkg:is_installing() then
+				start_install()
+			end
 		end
 	end
-	local function pending()
-		local running = false
-		local missing = {}
+	report(next(manifest) or "就绪")
+	local missing = {}
+	local done = vim.wait(600000, function()
 		for name, state in pairs(manifest) do
-			local ok, pkg = pcall(registry.get_package, name)
-			local installed = ok and pkg:is_installed()
-			local installing = ok and pkg:is_installing()
-			if not installed and (state.ok == nil or installing) then
-				running = true
-			elseif not state.ok and not installed then
-				missing[#missing + 1] = name .. " (" .. tostring(state.err) .. ")"
-			elseif not installed then
-				missing[#missing + 1] = name
+			if state.pkg:is_installed() then
+				manifest[name] = nil
+				ready = ready + 1
+				report(next(manifest) or "就绪")
+			elseif state.err or (state.attempts == 0 and not state.pkg:is_installing()) then
+				manifest[name] = nil
+				missing[#missing + 1] = name .. ": " .. (state.err or "安装失败")
 			end
 		end
-		table.sort(missing)
-		return running, missing
-	end
-	local running, missing = pending()
-	local started = vim.uv.now()
-	while running do
-		if not vim.wait(60000, function()
-			running, missing = pending()
-			return not running
-		end, 200) then
-			if vim.uv.now() - started > 600000 then
-				local waiting = {}
-				for name, _ in pairs(manifest) do
-					waiting[#waiting + 1] = name
-				end
-				table.sort(waiting)
-				error("Mason 安装超时: " .. table.concat(waiting, ", "))
-			end
-		end
-	end
+		return not next(manifest)
+	end, 200)
+	assert(done, "Mason 安装超时: " .. table.concat(vim.tbl_keys(manifest), ", "))
 	assert(#missing == 0, "Mason 安装失败: " .. table.concat(missing, "; "))
+	progress("Tree-sitter · 校验解析器")
 
 	local ts = require("nvim-treesitter")
 	local wanted = {}

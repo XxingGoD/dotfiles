@@ -9,8 +9,12 @@ M.setup = function()
 		managed[name] = true
 	end
 
+	local local_jdtls = vim.fn.executable(vim.fs.joinpath(vim.fn.stdpath("data"), "tools", "jdtls-1.65.0", "bin", "jdtls")) == 1
+	-- The installer owns the queue during bootstrap; don't fetch a second copy of the local JDT LS.
 	require("modules.utils").load_plugin("mason-lspconfig", {
-		ensure_installed = lsp_deps,
+		ensure_installed = vim.g.starlight_install and {} or vim.tbl_filter(function(name)
+			return name ~= "jdtls" or not local_jdtls
+		end, lsp_deps),
 		-- Skip auto enable because we are loading language servers lazily
 		automatic_enable = false,
 	})
@@ -120,7 +124,7 @@ M.setup = function()
 		mason_lsp_handler("gopls")
 	end
 	-- jdtls may be provisioned outside Mason when the registry snapshot is unavailable.
-	if managed.jdtls and vim.fn.isdirectory(vim.fs.joinpath(vim.fn.stdpath("data"), "tools", "jdtls-1.65.0")) == 1 then
+	if managed.jdtls and local_jdtls then
 		mason_lsp_handler("jdtls")
 	end
 

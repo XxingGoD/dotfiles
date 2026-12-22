@@ -82,7 +82,7 @@ return function()
 	end
 
 	require("modules.utils").load_plugin("mason-nvim-dap", {
-		ensure_installed = require("core.settings").dap_deps,
+		ensure_installed = vim.g.starlight_install and {} or require("core.settings").dap_deps,
 		automatic_installation = false,
 		handlers = { mason_dap_handler },
 	})
