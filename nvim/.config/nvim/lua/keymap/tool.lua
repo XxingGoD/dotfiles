@@ -6,6 +6,37 @@ local map_cmd = bind.map_cmd
 local map_callback = bind.map_callback
 local helpers = require("keymap.helpers")
 
+local function keymap_entries()
+	local make_entry = require("telescope.make_entry").gen_from_keymaps({})
+	local mode_hl = { n = "Keyword", i = "String", x = "Number", c = "Type" }
+	local width = 0
+	local displayer
+
+	local function display(entry)
+		-- Telescope builds the whole list before rendering the first row.
+		displayer = displayer or require("telescope.pickers.entry_display").create({
+			separator = " │ ",
+			separator_hl = "Comment",
+			items = { { width = 1 }, { width = width }, { width = 2 }, { remaining = true } },
+		})
+		local map = entry.value
+		local flags = (map.noremap ~= 0 and "*" or "") .. (map.buffer ~= 0 and "@" or "")
+		return displayer({
+			{ entry.mode, mode_hl[entry.mode] },
+			{ entry.lhs, "Function" },
+			{ flags, "DiagnosticWarn" },
+			{ entry.desc, "String" },
+		})
+	end
+
+	return function(map)
+		local entry = make_entry(map)
+		width = math.max(width, vim.fn.strdisplaywidth(entry.lhs))
+		entry.display = display
+		return entry
+	end
+end
+
 local function codex_terminal_exists()
 	local ok, terminal = pcall(require, "codex.terminal")
 	return ok and terminal.get_active_terminal_bufnr() ~= nil
@@ -153,6 +184,7 @@ local mappings = {
 		-- Plugin: telescope
 		["n|<C-p>"] = map_callback(function()
 				helpers.picker("keymaps", {
+					entry_maker = keymap_entries(),
 					lhs_filter = function(lhs)
 						return not string.find(lhs, "Þ")
 					end,
