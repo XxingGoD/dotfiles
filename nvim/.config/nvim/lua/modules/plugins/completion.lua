@@ -26,6 +26,8 @@ completion["stevearc/conform.nvim"] = {
 		},
 		formatters = {
 			["clang-format"] = {
+				-- The PyPI wheel's RUNPATH can load libraries from the working directory.
+				command = vim.fn.executable("/usr/bin/clang-format") == 1 and "/usr/bin/clang-format" or "clang-format",
 				prepend_args = function(_, ctx)
 					if not vim.fs.root(ctx.dirname, { { ".clang-format", "_clang-format" } }) then
 						return { "--style={BasedOnStyle: LLVM, IndentWidth: 4}" }

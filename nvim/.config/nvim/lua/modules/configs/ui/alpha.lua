@@ -21,7 +21,7 @@ return function()
 		if nil == keybind then
 			keybind = sc_after
 		end
-		keybind_opts = vim.F.if_nil(keybind_opts, { noremap = true, silent = true, nowait = true })
+		keybind_opts = keybind_opts or { noremap = true, silent = true, nowait = true }
 		opts.keymap = { "n", sc_after, keybind, keybind_opts }
 
 		local function on_press()

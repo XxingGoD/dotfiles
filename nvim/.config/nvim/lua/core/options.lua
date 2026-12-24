@@ -108,23 +108,6 @@ local function load_options()
 		wrap = false,
 	}
 
-	local function isempty(s)
-		return s == nil or s == ""
-	end
-	local function use_if_defined(val, fallback)
-		return val ~= nil and val or fallback
-	end
-
-	-- Custom python provider
-	local conda_prefix = vim.env.CONDA_PREFIX
-	if not isempty(conda_prefix) then
-		vim.g.python_host_prog = use_if_defined(vim.g.python_host_prog, conda_prefix .. "/bin/python")
-		vim.g.python3_host_prog = use_if_defined(vim.g.python3_host_prog, conda_prefix .. "/bin/python")
-	else
-		vim.g.python_host_prog = use_if_defined(vim.g.python_host_prog, "python")
-		vim.g.python3_host_prog = use_if_defined(vim.g.python3_host_prog, "python3")
-	end
-
 	for name, value in pairs(require("modules.utils").extend_config(options, "user.options")) do
 		vim.api.nvim_set_option_value(name, value, {})
 	end

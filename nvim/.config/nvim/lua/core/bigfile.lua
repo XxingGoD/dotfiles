@@ -291,6 +291,7 @@ local function restore_runtime_features(bufnr, state)
 			and state.rainbow_should_attach
 			and rainbow
 			and type(rainbow.attach) == "function"
+			and require("rainbow-delimiters.config").enabled_when(bufnr)
 		then
 			pcall(rainbow.attach, bufnr)
 		end

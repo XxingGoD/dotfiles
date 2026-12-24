@@ -11,7 +11,6 @@ return function()
 		fps = 20,
 		timeout = 2000,
 		minimum_width = 50,
-		background_colour = "NormalFloat",
 		icons = {
 			ERROR = icons.diagnostics.Error,
 			WARN = icons.diagnostics.Warning,

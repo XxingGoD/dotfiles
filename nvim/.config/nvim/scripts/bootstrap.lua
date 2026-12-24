@@ -30,7 +30,10 @@ local function bootstrap()
 	registry.refresh()
 	local lsp = require("mason-lspconfig").get_mappings().lspconfig_to_package
 	local dap = require("mason-nvim-dap.mappings.source").nvim_dap_to_package
-	local packages = { "clang-format", "stylua", "prettier", "shfmt" }
+	local packages = { "stylua", "prettier", "shfmt" }
+	if vim.fn.executable("/usr/bin/clang-format") ~= 1 then
+		packages[#packages + 1] = "clang-format"
+	end
 	if vim.fn.executable("go") == 1 then
 		vim.list_extend(packages, { "goimports", "gofumpt" })
 	end
