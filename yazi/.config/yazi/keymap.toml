@@ -174,7 +174,7 @@ prepend_keymap = [
   # =======================
   { on = ["o", "o"],  run = "open",                        desc = "打开选定文件" },
   { on = "O",         run = "open --interactive",          desc = "交互式打开选定文件" },
-  { on = ["o", "c"],  run = "plugin open-with-cmd --block", desc = "用自定义命令打开文件" },
+  { on = ["o", "c"],  run = "plugin open-with-cmd -- block", desc = "用自定义命令打开文件" },
   { on = "<Enter>",   run = "open",                        desc = "打开选定文件" },
   { on = "<S-Enter>", run = "open --interactive",          desc = "交互式打开选定文件" },
   { on = "y",         run = "yank",                        desc = "复制选定文件" },

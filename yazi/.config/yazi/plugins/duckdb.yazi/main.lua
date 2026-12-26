@@ -53,8 +53,12 @@ local function add_queries_to_table(target_table, queries)
 	end
 end
 
+local function sql_path(target)
+	return "'" .. tostring(target):gsub("'", "''") .. "'"
+end
+
 local function generate_data_source_string(target, file_type)
-	local url_string = "'" .. tostring(target) .. "'"
+	local url_string = sql_path(target)
 	if file_type == "excel" then
 		return string.format("st_read(%s)", url_string)
 	elseif file_type == "text" then
@@ -73,6 +77,8 @@ local extension_map = {
 	xlsx = "excel",
 	duckdb = "duckdb",
 	db = "duckdb",
+	sqlite = "duckdb",
+	sqlite3 = "duckdb",
 }
 
 local function get_extension(filename)
@@ -106,13 +112,13 @@ local duckdb_opener = ya.sync(function(_, arg)
 	end
 
 	if file_type ~= "duckdb" then
-		local table_name = '\\"' .. hovered_url.stem .. '\\"'
+		local table_name = '"' .. hovered_url.stem:gsub('"', '""') .. '"'
 		local data_source_string = generate_data_source_string(hovered_url, file_type)
 		local query = string.format("CREATE TABLE %s AS FROM %s;", table_name, data_source_string)
-		command = string.format('%s-cmd "%s"', command, query)
-		ya.dbg("command final: " .. tostring(command))
+		-- Escape literal percent signs for Yazi's shell template after shell quoting.
+		command = command .. "-cmd " .. ya.quote(query):gsub("%%", "%%%%")
 	else
-		command = command .. tostring(hovered_url)
+		command = command .. "%h"
 	end
 
 	if arg ~= "-open" then
@@ -667,10 +673,8 @@ local function create_cache(job, mode, file_type, limit)
 
 	add_to_list("preloading", cache_str)
 
-	local target = tostring(cache_url)
-
 	local base_query = generate_preload_query(job, mode, file_type, limit)
-	local query = string.format("COPY (%s) TO '%s' (FORMAT 'parquet');", base_query, target)
+	local query = string.format("COPY (%s) TO %s (FORMAT 'parquet');", base_query, sql_path(cache_url))
 	local output = run_query(job, query, nil, file_type)
 	ya.dbg("stdout: " .. tostring(output.stdout))
 	ya.dbg("stderr: " .. tostring(output.stderr))
@@ -713,7 +717,7 @@ local function is_plain_text(job, file_type)
 	local query = {
 		".mode csv",
 		".headers off",
-		string.format("select count(column_name) from (describe from read_csv('%s'));", tostring(job.file.url)),
+		string.format("select count(column_name) from (describe from read_csv(%s));", sql_path(job.file.url)),
 	}
 	local output = run_query(job, query, nil, file_type)
 	local result = (output and output.stdout == "1\r\n")

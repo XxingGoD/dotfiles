@@ -16,11 +16,59 @@ image_filter = "lanczos3"
 edit = [
   { run = "nvim %s", block = true, desc = "Neovim", for = "unix" },
 ]
+typora = [
+  { run = "typora %s1", orphan = true, desc = "Typora", for = "unix" },
+]
+browse = [
+  { run = "ya emit cd %s1", desc = "进入目录" },
+]
+view = [
+  { run = "imv %s", orphan = true, desc = "imv" },
+]
+play = [
+  { run = "mpv -- %s", orphan = true, desc = "mpv" },
+  { run = "mediainfo %s1; echo '按 Enter 返回'; read -r _", block = true, desc = "MediaInfo" },
+]
+archive = [
+  { run = "file-roller %s", orphan = true, desc = "归档管理器" },
+]
+info = [
+  { run = "file -L -- %s; echo '按 Enter 返回'; read -r _", block = true, desc = "文件类型信息" },
+]
+data = [
+  { run = 'sh "$HOME/.config/yazi/scripts/open-data.sh" %s1', block = true, desc = "DuckDB (data)" },
+]
+duckdb = [
+  { run = "duckdb -readonly %s1", block = true, desc = "DuckDB (只读)" },
+]
+sqlite = [
+  { run = "sqlite3 -readonly %s1", block = true, desc = "SQLite (只读)" },
+]
 
 [open]
 prepend_rules = [
-  { mime = "text/*", use = "edit" },
-  { url = "*.json", use = "edit" },
+  { mime = "folder/*", use = ["browse", "open", "edit"] },
+  { url = "*.{md,markdown,mdown,mkd}", use = ["typora", "edit"] },
+  { url = "*.{csv,tsv,json}", use = ["edit", "data", "open"] },
+  { url = "*.parquet", use = ["data", "info"] },
+  { url = "*.xlsx", use = ["open", "data", "info"] },
+  { mime = "application/{vnd.sqlite3,x-sqlite3,sqlite3}", use = ["sqlite", "info"] },
+  { url = "*.{sqlite,sqlite3}", use = ["sqlite", "info"] },
+  { url = "*.{duckdb,db}", use = ["duckdb", "info"] },
+  { url = "*.{pdf,doc,docx,docm,xls,xlsm,ppt,pptx,pptm,odt,ods,odp,rtf}", use = ["open", "info"] },
+  { mime = "application/pdf", use = ["open", "info"] },
+  { url = "*.svg", use = ["view", "edit", "open"] },
+  { mime = "image/*", use = ["view", "open", "reveal"] },
+  { mime = "{audio,video}/*", use = ["play", "open", "reveal"] },
+  { mime = "application/{zip,rar,7z*,tar,gzip,xz,zstd,bzip*,lzma,compress,archive,cpio,arj,xar,ms-cab*}", use = ["extract", "archive", "reveal"] },
+  { url = "*.{exe,dll,msi,appimage,so,bin}", use = ["info", "open", "reveal"] },
+  { mime = "application/{*executable*,*sharedlib*,*dosexec*,*msdownload*}", use = ["info", "open", "reveal"] },
+  { mime = "text/*", use = ["edit", "open", "reveal"] },
+  { mime = "application/{json,ndjson,javascript,xml,*shellscript,wine-extension-ini}", use = ["edit", "open", "reveal"] },
+]
+# 仅在内置规则也不匹配时回退，避免直接执行未知文件。
+append_rules = [
+  { url = "*", use = ["info", "open", "edit"] },
 ]
 
 [plugin]
@@ -41,8 +89,7 @@ prepend_previewers = [
   { url = "*.json", run = "duckdb" },
   { url = "*.parquet", run = "duckdb" },
   { url = "*.xlsx", run = "duckdb" },
-  { url = "*.db", run = "duckdb" },
-  { url = "*.duckdb", run = "duckdb" },
+  { url = "*.{db,duckdb,sqlite,sqlite3}", run = "duckdb" },
   { url = "*.docx", run = "docx-preview" },
 ]
 [tasks]

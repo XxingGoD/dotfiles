@@ -8,9 +8,8 @@ return {
 		})
 
 		if event == 1 then
-			local s = ya.target_family() == "windows" and " %*" or ' "$@"'
 			ya.emit("shell", {
-				value .. s,
+				value .. " %s",
 				block = block,
 				orphan = not block,
 			})
